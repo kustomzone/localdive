@@ -107,7 +107,10 @@ def test_scripted_events_drive_every_overlay_surface(qapp, backdrop, pump) -> No
     assert app.pointer.layers[0]._ring is not None
 
     session.emit("pointer.hide")
-    pump(0.05)
+    for _ in range(100):
+        if app.pointer.layers[0]._ring is None:
+            break
+        pump(0.01)
     assert app.pointer.layers[0]._ring is None
     app.close()
     theme.set_reduced_motion(None)

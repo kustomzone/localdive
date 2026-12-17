@@ -4,7 +4,7 @@ from collections.abc import Callable
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest  # noqa: E402
-from PySide6.QtCore import QPointF, QRectF, Qt  # noqa: E402
+from PySide6.QtCore import QCoreApplication, QEvent, QPointF, QRectF, Qt  # noqa: E402
 from PySide6.QtGui import QColor, QCursor, QFont, QLinearGradient, QPainter, QPen  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QWidget  # noqa: E402
@@ -22,6 +22,18 @@ def qapp() -> QApplication:
     app = QApplication.instance() or QApplication([])
     app.setQuitOnLastWindowClosed(False)
     yield app
+
+
+@pytest.fixture(autouse=True)
+def close_test_widgets(qapp: QApplication) -> None:
+    existing = set(qapp.topLevelWidgets())
+    yield
+    for widget in qapp.topLevelWidgets():
+        if widget not in existing:
+            widget.close()
+            widget.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    qapp.processEvents()
 
 
 @pytest.fixture(autouse=True)
