@@ -47,7 +47,7 @@ class FakePlayer:
 
     def drain(self) -> None:
         self.drains += 1
-        self._played.wait(5)
+        self._played.wait()
         if self.on_drain is not None:
             self.on_drain()
 
