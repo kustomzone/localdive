@@ -869,3 +869,10 @@ def test_a_pause_starts_the_step_again_from_a_fresh_look(
     assert result["ok"]
     assert screen.looks >= 2
     assert desk.presses("OK") == 1
+
+
+def test_the_default_action_log_is_kept_in_the_folder_of_the_test(tmp_path: Path) -> None:
+    """conftest.py sends every folder localdive keeps for the user into the folder of the test."""
+    expected = tmp_path / "home" / "data" / "localdive" / "actions.jsonl"
+
+    assert api._log_path(api.Runtime({}, screen=FakeScreen())) == expected
