@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import os
 import subprocess
-import sys
 from types import SimpleNamespace
 
 import pytest
@@ -139,8 +138,7 @@ def test_x11_ignores_helper_windows_outside_the_screens() -> None:
 
 
 @pytest.mark.skipif(
-    "CI" in os.environ or (sys.platform == "linux" and "DISPLAY" not in os.environ),
-    reason="no desktop",
+    os.environ.get("LOCALDIVE_DESKTOP") != "1", reason="lists the real desktop"
 )
 def test_real_desktop_can_be_listed() -> None:
     source = make_windows()

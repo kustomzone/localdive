@@ -26,7 +26,7 @@ from localdive.a11y.types import Element, Snapshot
 from localdive.decide.types import Decision, FieldResult
 from localdive.interfaces import Point, Shot
 from localdive.mcp_server import create_server, parse_address
-from localdive.perception.windows import Window
+from localdive.perception.windows import NoWindows, Window
 
 
 def test_status_tool_output_shape_without_models(monkeypatch: Any) -> None:
@@ -126,6 +126,8 @@ def test_mcp_tools_screenshot_and_risk_refusal(tmp_path: Path) -> None:
             screen=FakeScreen(),
             actuator=actuator,
             grounder=FakeGrounder(),
+            elements=FakeElements(),
+            windows=NoWindows("no desktop in tests"),
         )
     )
     server = create_server()
@@ -247,6 +249,7 @@ def test_mcp_low_confidence_without_elicitation_lists_options(tmp_path: Path) ->
             grounder=FakeGrounder(),
             decider=LowConfidenceDecider(),
             elements=FakeElements(),
+            windows=NoWindows("no desktop in tests"),
         )
     )
     server = create_server()
@@ -274,7 +277,11 @@ def test_every_tool_and_argument_is_described() -> None:
 
 def waiting_runtime(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> tuple[api.Runtime, Any]:
     """A run_task that reports one step and then works until it is stopped."""
-    runtime = api.Runtime({"action_log": str(tmp_path / "actions.jsonl")}, screen=FakeScreen())
+    runtime = api.Runtime(
+        {"action_log": str(tmp_path / "actions.jsonl")},
+        screen=FakeScreen(),
+        windows=NoWindows("no desktop in tests"),
+    )
     api.use_runtime(runtime)
     started = threading.Event()
 
@@ -323,7 +330,7 @@ def test_a_running_task_reports_progress_and_can_be_cancelled(
 def test_a_failure_always_has_a_reason_and_a_fix(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    api.use_runtime(api.Runtime({}, screen=FakeScreen()))
+    api.use_runtime(api.Runtime({}, screen=FakeScreen(), windows=NoWindows("no desktop in tests")))
     failed = {"ok": False, "error": "", "code": "not_found"}
     monkeypatch.setattr(api, "run_task", lambda goal, mode, max_steps: dict(failed))
 

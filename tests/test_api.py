@@ -15,7 +15,7 @@ from localdive.agent.result import ConfirmationUnavailable
 from localdive.decide.types import Decision, FieldResult
 from localdive.grounding.grounder import MAX_SIDE
 from localdive.interfaces import BrainReply, ModelError, Point, Shot
-from localdive.perception.windows import Window
+from localdive.perception.windows import NoWindows, Window
 from localdive.providers import OllamaBrain
 from localdive.voice.setup import VoiceUnavailable
 
@@ -86,6 +86,16 @@ class FakeSTT:
         return "hello"
 
 
+class FakeElements:
+    def snapshot(
+        self, max_elements: int = 200, timeout_s: float = 1.5, window: Window | None = None
+    ) -> Snapshot:
+        return Snapshot("TestApp", "Editor", (), "fake")
+
+
+NO_WINDOWS = NoWindows("no desktop in tests")
+
+
 def install_runtime(tmp_path: Path) -> FakeActuator:
     actuator = FakeActuator()
     runtime = api.Runtime(
@@ -97,6 +107,8 @@ def install_runtime(tmp_path: Path) -> FakeActuator:
         tts=FakeTTS(),
         stt=FakeSTT(),
         listener=lambda seconds: (np.zeros(16, dtype=np.float32), 16000),
+        elements=FakeElements(),
+        windows=NO_WINDOWS,
     )
     api.use_runtime(runtime)
     return actuator
@@ -241,7 +253,7 @@ def voice_runtime(monkeypatch: pytest.MonkeyPatch, reason: str = "") -> api.Runt
     monkeypatch.setattr("localdive.voice.setup.VoiceSetup", FakeVoice)
     monkeypatch.setattr(FakeVoice, "made", 0)
     monkeypatch.setattr(FakeVoice, "reason", reason)
-    runtime = api.Runtime({}, screen=FakeScreen())
+    runtime = api.Runtime({}, screen=FakeScreen(), windows=NO_WINDOWS)
     api.use_runtime(runtime)
     return runtime
 
@@ -294,7 +306,7 @@ def test_the_eyes_get_the_window_in_use_and_the_picture_in_full(tmp_path: Path) 
     assert seen == [((2000, 1000), "the Save button", Windows().target())]
 
     configured = {"eyes": {"model": "eyes", "adapter": "deixis"}, "max_side": 640}
-    locator = api.Runtime(configured, screen=FakeScreen()).get_grounder()
+    locator = api.Runtime(configured, screen=FakeScreen(), windows=NO_WINDOWS).get_grounder()
     assert locator.max_side == MAX_SIDE
 
 
@@ -370,13 +382,6 @@ class ActionThenComplete:
             )
         result = FieldResult(value, {value: 1.0}, 1.0)
         return Decision({field: result}, "fake", 0.0, False)
-
-
-class FakeElements:
-    def snapshot(
-        self, max_elements: int = 200, timeout_s: float = 1.5, window: Window | None = None
-    ) -> Snapshot:
-        return Snapshot("TestApp", "Editor", (), "fake")
 
 
 class ReplyBrain:
@@ -513,7 +518,8 @@ MISSING = ModelError("The model eyes:4b is not installed in Ollama.", "missing",
 
 def test_every_role_uses_the_native_client_and_reports_on_the_bus() -> None:
     settings = {"runtime": "ollama", "model": "some:4b"}
-    runtime = api.Runtime({"brain": settings, "eyes": {**settings, "adapter": "deixis"}})
+    config = {"brain": settings, "eyes": {**settings, "adapter": "deixis"}}
+    runtime = api.Runtime(config, screen=FakeScreen(), windows=NO_WINDOWS)
     events: list[dict[str, Any]] = []
     runtime.bus.on("model", lambda **data: events.append(data))
 
@@ -546,6 +552,7 @@ def test_a_model_error_ends_the_task_at_once_with_its_fix(tmp_path: Path, planne
         grounder=FakeGrounder(),
         decider=BrokenDecider(MISSING),
         elements=FakeElements(),
+        windows=NO_WINDOWS,
     )
     api.use_runtime(runtime)
 
@@ -634,6 +641,7 @@ def task_runtime(tmp_path: Path, **parts: Any) -> api.Runtime:
         "grounder": FakeGrounder(),
         "decider": FixedDecider("done"),
         "elements": FakeElements(),
+        "windows": NO_WINDOWS,
     }
     runtime = api.Runtime(config, **{**defaults, **parts})
     api.use_runtime(runtime)
@@ -875,4 +883,4 @@ def test_the_default_action_log_is_kept_in_the_folder_of_the_test(tmp_path: Path
     """conftest.py sends every folder localdive keeps for the user into the folder of the test."""
     expected = tmp_path / "home" / "data" / "localdive" / "actions.jsonl"
 
-    assert api._log_path(api.Runtime({}, screen=FakeScreen())) == expected
+    assert api._log_path(api.Runtime({}, screen=FakeScreen(), windows=NO_WINDOWS)) == expected

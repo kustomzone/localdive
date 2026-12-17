@@ -73,9 +73,9 @@ def apply_state(pill: Pill, pointer: PointerLayer, state: str) -> None:
         pill.show_confirm("r3", "Send this message?", ["Allow", "Deny"])
 
 
-def test_overlay_states_render_at_two_times_scale(qapp, desktop_scene) -> None:
+def test_overlay_states_render_at_two_times_scale(qapp, desktop_scene, tmp_path: Path) -> None:
     theme.set_reduced_motion(True)
-    output = Path(os.environ.get("LOCALDIVE_SHOTS_DIR", qapp.applicationDirPath()))
+    output = Path(os.environ.get("LOCALDIVE_SHOTS_DIR", tmp_path))
     docs = os.environ.get("LOCALDIVE_DOCS_SHOTS_DIR")
     pointer = PointerLayer(FakeScreen(), parent=desktop_scene)
 

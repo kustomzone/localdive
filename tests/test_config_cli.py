@@ -12,9 +12,11 @@ from typing import Any
 import anyio
 import pytest
 from click import unstyle
+from PIL import Image
 from typer.testing import CliRunner
 
 from localdive import api, cli, report
+from localdive.a11y.types import Snapshot
 from localdive.agent.result import AgentResult
 from localdive.config import (
     available_deciders,
@@ -26,7 +28,8 @@ from localdive.config import (
     save_config,
 )
 from localdive.events import EventBus
-from localdive.interfaces import Point
+from localdive.interfaces import Point, Shot
+from localdive.perception.windows import NoWindows, Window
 from localdive.session.events import Event
 from localdive.session.events import EventBus as SessionEventBus
 from localdive.session.instance import InstanceControl
@@ -931,6 +934,21 @@ def test_logs_prints_the_last_run_without_typed_text(
     assert "Decision action: click Save (80%)" in result.output
 
 
+class FakeScreen:
+    def capture(self, monitor: int | None = None) -> Shot:
+        return Shot(Image.new("RGB", (4, 2), "white"), 1, (0, 0), 1.0)
+
+
+class FakeGrounder:
+    def locate(self, shot: Shot, target: str, window: Window | None = None) -> Point:
+        return Point(25, 50)
+
+
+class FakeElements:
+    def snapshot(self, *_: object, **__: object) -> Snapshot:
+        return Snapshot("", "", (), "fake")
+
+
 def test_every_way_to_run_a_request_is_logged_once(
     monkeypatch: pytest.MonkeyPatch, run_log: Path
 ) -> None:
@@ -946,7 +964,13 @@ def test_every_way_to_run_a_request_is_logged_once(
             self.bus.emit("plan", commands=["click Save"])
             return AgentResult(True, "Finished", 1, code="done")
 
-    runtime = api.Runtime(profile_config("tiny"))
+    runtime = api.Runtime(
+        profile_config("tiny"),
+        screen=FakeScreen(),
+        grounder=FakeGrounder(),
+        elements=FakeElements(),
+        windows=NoWindows("no desktop in tests"),
+    )
     monkeypatch.setattr(api, "configure", lambda config: None)
     monkeypatch.setattr(api, "_get_runtime", lambda: runtime)
     monkeypatch.setattr(api, "_loop", lambda runtime, mode: Loop(runtime.bus))
