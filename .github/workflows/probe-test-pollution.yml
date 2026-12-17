@@ -1,0 +1,55 @@
+name: test pollution probe
+on:
+  push:
+    branches: ["probe/test-pollution"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    name: pollution ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, python: "3.13" }
+          - { os: macos-15-intel, python: "3.11" }
+          - { os: ubuntu-latest, python: "3.13" }
+          - { os: windows-latest, python: "3.13" }
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Linux desktop dependencies
+        if: runner.os == 'Linux'
+        run: |
+          grep -rlF packages.microsoft.com /etc/apt/sources.list.d | xargs -r sudo rm
+          echo 'Acquire::Retries "5";' | sudo tee /etc/apt/apt.conf.d/80-retries
+          sudo apt-get update
+          sudo apt-get install -y libdbus-1-3 libegl1 libfontconfig1 libglib2.0-0 libgl1 libportaudio2 libxcb-cursor0 libxkbcommon0 libxkbcommon-x11-0 xvfb
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: ${{ matrix.python }}
+          enable-cache: true
+      - run: uv sync --all-extras --no-extra voxcpm
+      - name: Run the suite twice and list what it writes outside its temp dirs
+        shell: bash
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          set +e +o pipefail
+          marker="$RUNNER_TEMP/marker"; touch "$marker"; sleep 2
+          written() {
+            find "$HOME" -newer "$marker" -type f 2>/dev/null \
+              | grep -vF "$GITHUB_WORKSPACE" | grep -vF "$RUNNER_TEMP" \
+              | grep -vE '/(work|_work|actions-runner|runners|hostedtoolcache)/|/AppData/Local/Temp/|/Library/(Caches|Logs)/|/\.cache/' \
+              | sort
+          }
+          for n in 1 2; do
+            uv run pytest -q -p no:cacheprovider > run$n.log 2>&1; rc=$?
+            echo "RUN $n rc=$rc: $(tail -1 run$n.log)"
+            grep -E "^(FAILED|ERROR) " run$n.log
+            grep -B2 -A25 "Fatal Python error" run$n.log | grep -vE "site-packages/(_pytest|pluggy)" | head -30
+            echo "WRITTEN after run $n (outside the workspace and temp dirs):"
+            written | head -80
+          done
+          echo "WORKSPACE CHANGES:"; git status --porcelain | head -40
