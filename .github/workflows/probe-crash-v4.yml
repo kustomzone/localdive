@@ -1,0 +1,48 @@
+name: macos crash probe v4
+on:
+  push:
+    branches: ["probe/crash-v4"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    name: ${{ matrix.os }} ${{ matrix.code }} ${{ matrix.shard }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+        code: [base, cand]
+        shard: [s1, s2, s3, s4]
+        include:
+          - { os: macos-latest, python: "3.13" }
+          - { os: macos-15-intel, python: "3.11" }
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.code == 'base' && 'c3ec39b239449980a902dd7726bbfff726fa997b' || 'e40549e3409d66f12ce7b4f5db0bc34d45d5dd52' }}
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: ${{ matrix.python }}
+          enable-cache: true
+      - run: uv sync --all-extras --no-extra voxcpm
+      - name: Loop the suite and count crashes
+        shell: bash
+        run: |
+          set +e +o pipefail
+          crashes=0; fails=0; runs=0
+          one() {
+            runs=$((runs+1)); uv run pytest -q -p no:cacheprovider "$@" > run.log 2>&1; rc=$?
+            if grep -q "Fatal Python error" run.log || [ $rc -ge 128 ]; then
+              crashes=$((crashes+1)); echo "CRASH rc=$rc in run $runs ($*)"
+              grep -B3 -A30 "Fatal Python error" run.log | grep -vE "site-packages/(_pytest|pluggy|typer)" | head -34
+            elif [ $rc -ne 0 ]; then
+              fails=$((fails+1)); echo "FAIL rc=$rc in run $runs ($*)"; grep -E "^(FAILED|ERROR) " run.log | head -8
+            fi
+            tail -1 run.log
+          }
+          for i in 1 2 3 4 5 6; do one; one tests/overlay tests/test_config_cli.py; done
+          echo "PROBE os=${{ matrix.os }} code=${{ matrix.code }} shard=${{ matrix.shard }} runs=$runs crashes=$crashes fails=$fails" | tee -a "$GITHUB_STEP_SUMMARY"
